@@ -52,7 +52,7 @@ python -m unittest discover -s tests -v
 python src/vulnerable_app.py
 ```
 
-Open http://127.0.0.1:5000/health. Use only synthetic input. The historical filename is retained; the current reference is hardened. The endpoint exercise uses a temporary SQLite fixture, safe template/YAML handling, simulated loopback connectivity and an allowlisted document. It has no persistent database, real credentials or payment processing. The container is built and smoke-tested in CI without networking; no public service is exposed.
+Open http://127.0.0.1:5000/health. Use only synthetic input. The historical filename is retained; the current reference is hardened. The endpoint exercise uses a temporary SQLite fixture, safe template/YAML handling, simulated loopback connectivity and an allowlisted document. It has no persistent database, real credentials or payment processing. The container is built and smoke-tested in CI without networking; no public service is exposed. Build-only pip and setuptools are removed from the runtime filesystem after dependency installation.
 
 ## Evidence and boundaries
 
