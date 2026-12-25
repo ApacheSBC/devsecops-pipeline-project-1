@@ -1,67 +1,88 @@
-#!/usr/bin/env python3
-"""
-Vulnerable Flask Application - For Educational Purposes Only
-This application contains intentional security vulnerabilities.
-"""
-
-from flask import Flask, request, render_template_string
-import os
-import subprocess
+"""Hardened local reference for the original NexusCore vulnerable-app exercise."""
 import sqlite3
+
+from flask import Flask, jsonify, render_template_string, request
 import yaml
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 4096
+DOCUMENTS = {"default.txt": "Fictional NexusCore demonstration.\n"}
 
-# Vulnerability 1: Hardcoded credentials (Secret Detection will find this)
-DATABASE_PASSWORD = "super_secret_password_123"
-API_KEY = "sk-1234567890abcdef"
 
-# Vulnerability 2: SQL Injection
 def get_user(username):
-    """Vulnerable to SQL injection attacks."""
-    conn = sqlite3.connect('users.db')
-    cursor = conn.cursor()
-    # BAD: String concatenation in SQL query
-    query = f"SELECT * FROM users WHERE username = '{username}'"
-    cursor.execute(query)
-    return cursor.fetchone()
+    """Use a fresh in-memory fixture and bind user input as a SQL parameter."""
+    with sqlite3.connect(":memory:") as conn:
+        conn.execute("CREATE TABLE users (username TEXT PRIMARY KEY, display_name TEXT)")
+        conn.execute("INSERT INTO users VALUES (?, ?)", ("demo", "Demo User"))
+        return conn.execute(
+            "SELECT username, display_name FROM users WHERE username = ?", (username,)
+        ).fetchone()
 
-# Vulnerability 3: Command Injection
-@app.route('/ping')
+
+@app.get("/health")
+def health():
+    return jsonify(status="ok", mode="local-simulation")
+
+
+@app.get("/user")
+def user():
+    name = request.args.get("username", "")
+    if not name or len(name) > 80:
+        return jsonify(error="Invalid username"), 400
+    row = get_user(name)
+    if row is None:
+        return jsonify(error="Not found"), 404
+    return jsonify(username=row[0], display_name=row[1])
+
+
+@app.get("/ping")
 def ping():
-    """Vulnerable to command injection."""
-    host = request.args.get('host', 'localhost')
-    # BAD: User input directly in shell command
-    result = subprocess.check_output(f"ping -c 1 {host}", shell=True)
-    return result
+    # The original exercise invoked a shell. This local lab simulates a
+    # connectivity check instead; it never runs commands or contacts a host.
+    host = request.args.get("host", "localhost")
+    if host not in {"localhost", "127.0.0.1"}:
+        return jsonify(error="Only loopback is supported"), 400
+    return jsonify(host=host, mode="simulated")
 
-# Vulnerability 4: Server-Side Template Injection (SSTI)
-@app.route('/greet')
+
+@app.get("/greet")
 def greet():
-    """Vulnerable to SSTI attacks."""
-    name = request.args.get('name', 'Guest')
-    # BAD: User input in template string
-    template = f"<h1>Hello {name}!</h1>"
-    return render_template_string(template)
+    name = request.args.get("name", "Guest")
+    if len(name) > 80:
+        return jsonify(error="Invalid name"), 400
+    return render_template_string("<h1>Hello {{ name }}!</h1>", name=name)
 
-# Vulnerability 5: Insecure Deserialization
-@app.route('/load_config')
+
+@app.get("/load_config")
 def load_config():
-    """Vulnerable to YAML deserialization attacks."""
-    config_data = request.args.get('config', '{}')
-    # BAD: yaml.load without safe_load
-    config = yaml.load(config_data, Loader=yaml.FullLoader)
-    return str(config)
+    raw = request.args.get("config", "{}")
+    if len(raw) > 2048:
+        return jsonify(error="Invalid config"), 400
+    try:
+        # Only a flat mapping of string keys and scalar values is accepted.
+        # Reject aliases and anchors before loading to avoid recursive graphs.
+        if any(isinstance(token, (yaml.tokens.AliasToken, yaml.tokens.AnchorToken))
+               for token in yaml.scan(raw)):
+            return jsonify(error="Invalid config"), 400
+        config = yaml.safe_load(raw)
+    except (yaml.YAMLError, RecursionError):
+        return jsonify(error="Invalid config"), 400
+    if not isinstance(config, dict) or any(
+        not isinstance(key, str) or type(value) not in (str, int, float, bool, type(None))
+        for key, value in config.items()
+    ):
+        return jsonify(error="Invalid config"), 400
+    return jsonify(config)
 
-# Vulnerability 6: Path Traversal
-@app.route('/read_file')
+
+@app.get("/read_file")
 def read_file():
-    """Vulnerable to path traversal attacks."""
-    filename = request.args.get('file', 'default.txt')
-    # BAD: No path validation
-    with open(f"/app/files/{filename}", 'r') as f:
-        return f.read()
+    # Only a fixed synthetic document is exposed; no user-controlled filesystem access.
+    filename = request.args.get("file", "default.txt")
+    if filename not in DOCUMENTS:
+        return jsonify(error="Not found"), 404
+    return app.response_class(DOCUMENTS[filename], mimetype="text/plain")
 
-if __name__ == '__main__':
-    # Vulnerability 7: Debug mode in production
-    app.run(host='0.0.0.0', port=5000, debug=True)
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000, debug=False)

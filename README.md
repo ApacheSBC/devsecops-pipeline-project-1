@@ -1,77 +1,64 @@
-# DevSecOps Pipeline for NexusCore Technologies
+# NexusCore — DevSecOps security pipeline case study
 
-![Security Pipeline](https://img.shields.io/badge/Security-Pipeline-green)
-![GitHub Actions](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-blue)
-![AWS](https://img.shields.io/badge/Cloud-AWS-orange)
+A fictional fintech portfolio exercise adapted from a Cyber Agoge bootcamp lab. The scenario demonstrates how automated security checks evaluate a small Python web service, container image and AWS Terraform configuration before release. NexusCore is not a real client; there is no production deployment, real transaction data, or claimed business impact.
 
-## Project Overview
+[![NexusCore DevSecOps Pipeline](https://github.com/ApacheSBC/devsecops-pipeline-project-1/actions/workflows/devsecops-pipeline.yml/badge.svg)](https://github.com/ApacheSBC/devsecops-pipeline-project-1/actions/workflows/devsecops-pipeline.yml)
 
-This repository demonstrates a production-ready DevSecOps pipeline built for **NexusCore Technologies**, a Series A fintech startup processing $2M in daily transactions. The pipeline implements automated security scanning at every stage of the development lifecycle.
+## Security pipeline
 
-### Business Context
-- **Client**: NexusCore Technologies (Fintech - Payment Processing)
-- **Challenge**: 3 security incidents in Q4, investors demanding improved security posture
-- **Solution**: Shift-left security approach with automated scanning in CI/CD
+```mermaid
+flowchart LR
+    A[Push / pull request] --> T[Application regression tests]
+    A --> S[Bandit SAST]
+    A --> D[Trivy dependency scan]
+    A --> I[Trivy IaC scan]
+    A --> G[Gitleaks candidate-tree scan]
+    A --> F[Offline Terraform plan tests]
+    A --> B[Build and smoke-test container]
+    B --> C[Trivy image scan]
+    N[Isolated synthetic negative controls] --> V[Validate scanner rejection]
+    T --> Z[CI result and evidence]
+    S --> Z
+    D --> Z
+    I --> Z
+    G --> Z
+    F --> Z
+    C --> Z
+    V --> Z
+```
 
-## Security Tools Implemented
+| Gate | Policy |
+|---|---|
+| Application tests | All regression tests must pass |
+| SAST — Bandit | Medium/high severity and medium/high confidence findings fail |
+| SCA — Trivy | High or critical dependency findings fail |
+| IaC — Trivy | High or critical configuration findings fail |
+| Secret scanning — Gitleaks | Any finding in the current tracked candidate tree fails; reports redacted |
+| Container — Trivy | High or critical image findings fail; build records base digest and image ID |
+| Terraform | Format, validation and mock-provider plan tests must pass |
+| Negative controls | Four scanners must reject temporary isolated fixtures and return real structured findings |
 
-| Tool | Purpose | Stage |
-|------|---------|-------|
-| **CodeQL** | Static Application Security Testing (SAST) | Build |
-| **Trivy** | Dependency & Container Scanning (SCA) | Build |
-| **Gitleaks** | Secret Detection | Pre-commit |
-| **Trivy IaC** | Infrastructure as Code Security | Build |
+The original workflow used CodeQL and uploaded SARIF to code scanning; this revision uses Bandit as an explicit blocking Python SAST gate and publishes downloadable JSON evidence without requiring security-events write access. GitHub Actions checks can fail a run; repository branch-protection enforcement is not claimed or changed.
 
-## Architecture
+## Run locally
 
-\`\`\`
-Developer Push --> GitHub Actions --> Security Scans --> Docker Build --> AWS Deployment
-                        |
-                        ├── SAST (CodeQL)
-                        ├── SCA (Trivy)
-                        ├── Secret Scan (Gitleaks)
-                        └── IaC Scan (Trivy)
-\`\`\`
+Requires Python 3.13 (the CI runtime).
 
-## Security Findings
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python src/vulnerable_app.py
+```
 
-This project intentionally includes vulnerabilities for educational purposes:
+Open http://127.0.0.1:5000/health. Use only synthetic input. The historical filename is retained; the current reference is hardened. The endpoint exercise uses a temporary SQLite fixture, safe template/YAML handling, simulated loopback connectivity and an allowlisted document. It has no persistent database, real credentials or payment processing. The container is built and smoke-tested in CI without networking; no public service is exposed.
 
-### SAST Findings (CodeQL)
-- SQL Injection in user lookup function
-- Command Injection in ping endpoint
-- Server-Side Template Injection (SSTI)
+## Evidence and boundaries
 
-### SCA Findings (Trivy)
-- CVE-2020-14343 in PyYAML 5.4.1 (Critical)
-- Multiple vulnerabilities in Flask 2.0.1
-
-### IaC Findings (Trivy)
-- S3 bucket without encryption
-- Security group with overly permissive rules
-
-## Skills Demonstrated
-
-- **CI/CD**: GitHub Actions workflow design
-- **SAST**: CodeQL query configuration
-- **SCA**: Trivy vulnerability scanning
-- **Containers**: Docker security best practices
-- **IaC**: Terraform with AWS
-- **Secret Management**: Gitleaks configuration
-
-## Getting Started
-
-\`\`\`bash
-# Clone the repository
-git clone https://github.com/YOUR_USERNAME/devsecops-pipeline-project-1.git
-
-# The pipeline runs automatically on push
-# View results in the Actions tab
-\`\`\`
-
-## About This Project
-
-Built as part of the **Cyber Agoge DevSecOps Bootcamp** - training the next generation of security engineers.
-
----
-*Note: Vulnerabilities in this project are intentional for educational purposes. Never deploy this code to production.*
+- [GitHub Actions runs](https://github.com/ApacheSBC/devsecops-pipeline-project-1/actions) are the source of actual scan/test outcomes. Reports are retained for 30 days.
+- [Security design and remediation](docs/security-design.md) maps the original weaknesses to controls and tests.
+- Terraform is an offline reference, checked using a mock AWS provider; no AWS credentials, provisioning or deploy stage.
+- Negative fixtures are generated temporarily for scanning and are not installed, executed or deployed. A scanner exit code alone is insufficient: structured evidence must confirm the expected rejection.
+- The candidate-tree secret check does not erase historical blobs or prove they contain no secrets. Prior demo placeholder strings should not be reused.
+- Vulnerability results are point-in-time. This is not a production-ready banking application, compliance assessment or independent penetration test.

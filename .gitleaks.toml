@@ -1,0 +1,9 @@
+title = "NexusCore local lab plus default rules"
+[extend]
+useDefault = true
+
+[[rules]]
+id = "nexus-synthetic-control"
+description = "Synthetic lab-only marker"
+regex = '''NEXUSLAB-[a-f0-9]{32}'''
+keywords = ["NEXUSLAB-"]

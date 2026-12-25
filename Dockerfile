@@ -1,30 +1,11 @@
-# Vulnerable Dockerfile - For Educational Purposes
-# Contains intentional security misconfigurations
-
-# Vulnerability 1: Using latest tag (unpredictable)
-FROM python:3.9
-
-# Vulnerability 2: Running as root (no USER instruction)
-
-# Vulnerability 3: Installing unnecessary packages
-RUN apt-get update && apt-get install -y \
-    curl \
-    wget \
-    vim \
-    net-tools \
-    && rm -rf /var/lib/apt/lists/*
-
+# The CI workflow resolves and records the immutable base image digest.
+ARG BASE_IMAGE=python:3.13-alpine
+FROM ${BASE_IMAGE}
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-
-# Copy requirements and install dependencies
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Copy application code
+RUN pip install --no-cache-dir --upgrade -r requirements.txt
 COPY src/ ./src/
-
-# Vulnerability 4: Exposing port
-EXPOSE 5000
-
-# Vulnerability 5: Using shell form (not exec form)
-CMD python src/vulnerable_app.py
+USER 10001:10001
+# This is a local demonstration; CI runs a test-client smoke check with no network.
+CMD ["python", "src/vulnerable_app.py"]
