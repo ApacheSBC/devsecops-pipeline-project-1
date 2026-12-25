@@ -6,8 +6,8 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p reports "$tmp/sast" "$tmp/sca" "$tmp/iac" "$tmp/secret"
 cat > "$tmp/sast/fixture.py" <<'PY'
 import subprocess
-def fixture():
-    subprocess.run("echo fixture", shell=True)
+def fixture(command):
+    subprocess.run(command, shell=True)
 PY
 printf 'Flask==2.0.1\nPyYAML==5.4.1\nurllib3==1.26.5\n' > "$tmp/sca/requirements.txt"
 cat > "$tmp/iac/main.tf" <<'HCL'

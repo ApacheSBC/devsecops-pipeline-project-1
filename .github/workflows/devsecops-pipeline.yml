@@ -75,7 +75,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           mkdir -p reports
-          trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format json --output reports/container.json nexuscore-reference:ci
+          rc=0
+          trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format json --output reports/container.json nexuscore-reference:ci || rc=$?
+          python scripts/summarize_image.py reports/container.json
+          exit "$rc"
       - name: Upload evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

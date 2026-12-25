@@ -4,7 +4,9 @@ FROM ${BASE_IMAGE}
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade -r requirements.txt
+RUN apk upgrade --no-cache \
+    && python -m pip install --no-cache-dir --upgrade pip==26.3.1 \
+    && python -m pip install --no-cache-dir -r requirements.txt
 COPY src/ ./src/
 USER 10001:10001
 # This is a local demonstration; CI runs a test-client smoke check with no network.
