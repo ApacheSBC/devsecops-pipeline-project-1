@@ -1,11 +1,10 @@
-# Terraform Configuration - AWS
-# Contains intentional security misconfigurations for scanning demo
-
+# Offline reference configuration. Do not apply; CI does not have AWS credentials.
 terraform {
+  required_version = "~> 1.9.8"
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 4.0"
+      version = "= 5.100.0"
     }
   }
 }
@@ -14,71 +13,91 @@ provider "aws" {
   region = "eu-west-2"
 }
 
-# Vulnerability 1: S3 bucket with public access
-resource "aws_s3_bucket" "vulnerable_bucket" {
-  bucket = "devsecops-demo-bucket-vulnerable"
+variable "bucket_name" {
+  type        = string
+  description = "Unique name for the hypothetical private lab bucket."
+}
 
-  tags = {
-    Name        = "Vulnerable Demo Bucket"
-    Environment = "Demo"
+variable "vpc_id" {
+  type        = string
+  description = "Existing hypothetical VPC ID."
+}
+
+variable "private_subnet_id" {
+  type        = string
+  description = "Existing hypothetical private subnet ID."
+}
+
+variable "ami_id" {
+  type        = string
+  description = "Approved hypothetical AMI ID."
+}
+
+resource "aws_s3_bucket" "reference" {
+  bucket = var.bucket_name
+}
+
+resource "aws_s3_bucket_public_access_block" "reference" {
+  bucket                  = aws_s3_bucket.reference.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_ownership_controls" "reference" {
+  bucket = aws_s3_bucket.reference.id
+  rule {
+    object_ownership = "BucketOwnerEnforced"
   }
 }
 
-# BAD: Public access block disabled
-resource "aws_s3_bucket_public_access_block" "vulnerable_bucket_pab" {
-  bucket = aws_s3_bucket.vulnerable_bucket.id
-
-  block_public_acls       = false
-  block_public_policy     = false
-  ignore_public_acls      = false
-  restrict_public_buckets = false
-}
-
-# Vulnerability 2: Security group allowing all traffic
-resource "aws_security_group" "vulnerable_sg" {
-  name        = "vulnerable-security-group"
-  description = "Intentionally vulnerable security group"
-
-  # BAD: Allow all inbound traffic
-  ingress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  # BAD: Allow all outbound traffic  
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+resource "aws_s3_bucket_versioning" "reference" {
+  bucket = aws_s3_bucket.reference.id
+  versioning_configuration {
+    status = "Enabled"
   }
 }
 
-# Vulnerability 3: EC2 instance without encryption
-resource "aws_instance" "vulnerable_instance" {
-  ami           = "ami-0c55b159cbfafe1f0"
-  instance_type = "t2.micro"
+resource "aws_kms_key" "reference" {
+  description             = "Encryption key for offline lab reference"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+}
 
-  vpc_security_group_ids = [aws_security_group.vulnerable_sg.id]
+resource "aws_s3_bucket_server_side_encryption_configuration" "reference" {
+  bucket = aws_s3_bucket.reference.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.reference.arn
+    }
+    bucket_key_enabled = true
+  }
+}
 
-  # BAD: Public IP
-  associate_public_ip_address = true
+resource "aws_security_group" "reference" {
+  name_prefix = "nexuscore-private-"
+  description = "No inbound or outbound access for the offline lab"
+  vpc_id      = var.vpc_id
+  ingress     = []
+  egress      = []
+}
 
-  # BAD: No encryption
+resource "aws_instance" "reference" {
+  ami                         = var.ami_id
+  instance_type               = "t3.micro"
+  subnet_id                   = var.private_subnet_id
+  vpc_security_group_ids      = [aws_security_group.reference.id]
+  associate_public_ip_address = false
+
   root_block_device {
-    encrypted = false
+    encrypted = true
   }
 
-  # BAD: Hardcoded credentials in user data
-  user_data = <<-USERDATA
-              #!/bin/bash
-              export DB_PASSWORD="hardcoded_password"
-              echo "Setting up application..."
-              USERDATA
-
-  tags = {
-    Name = "Vulnerable Instance"
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
   }
 }
