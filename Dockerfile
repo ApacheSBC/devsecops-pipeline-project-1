@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
 RUN apk upgrade --no-cache \
-    && python -m pip install --no-cache-dir --upgrade pip==26.3.1 \
+    && python -m pip install --no-cache-dir --upgrade pip==26.3.1 setuptools==84.2.1 \
     && python -m pip install --no-cache-dir -r requirements.txt
 COPY src/ ./src/
 USER 10001:10001
